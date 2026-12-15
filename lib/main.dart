@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/categories_screen.dart';
+import 'services/meal_api_service.dart';
+
 void main() {
-  runApp(const MainApp());
+  runApp(const RecipeApp());
 }
 
-class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+class RecipeApp extends StatelessWidget {
+  const RecipeApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Scaffold(body: Center(child: Text('Hello World!'))),
+    return MaterialApp(
+      title: 'Recipe App',
+      theme: ThemeData(colorSchemeSeed: Colors.deepOrange, useMaterial3: true),
+      home: CategoriesScreen(api: MealApiService()),
     );
   }
 }
