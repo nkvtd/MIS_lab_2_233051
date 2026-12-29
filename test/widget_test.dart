@@ -9,7 +9,9 @@ import 'package:lab_2_233051/models/category.dart';
 import 'package:lab_2_233051/models/meal_detail.dart';
 import 'package:lab_2_233051/models/meal_summary.dart';
 import 'package:lab_2_233051/screens/categories_screen.dart';
+import 'package:lab_2_233051/screens/favorites_screen.dart';
 import 'package:lab_2_233051/screens/meals_screen.dart';
+import 'package:lab_2_233051/services/favorites_service.dart';
 import 'package:lab_2_233051/services/meal_api_service.dart';
 
 const _categoryJson = {
@@ -50,6 +52,72 @@ void main() {
         'strCategory': 'Chicken',
       });
       expect(meal.category, 'Chicken');
+    });
+
+    test('round-trips toMap/fromMap and compares equality by id', () {
+      const meal = MealSummary(
+        id: '42',
+        name: 'Pasta',
+        thumbnail: 'https://example.com/p.jpg',
+        category: 'Pasta',
+      );
+      final copy = MealSummary.fromMap(meal.toMap());
+      expect(copy, meal);
+      expect(copy.name, meal.name);
+      expect(copy.thumbnail, meal.thumbnail);
+      expect(copy.category, meal.category);
+      expect(
+        const MealSummary(id: '42', name: 'Other', thumbnail: 'y'),
+        meal,
+      );
+    });
+  });
+
+  group('MealDetail toSummary', () {
+    test('converts detail to MealSummary and omits empty category', () {
+      const withCategory = MealDetail(
+        id: '10',
+        name: 'Lasagne',
+        category: 'Pasta',
+        thumbnail: 'https://example.com/l.jpg',
+        instructions: 'Bake.',
+        ingredients: [],
+      );
+      final summary = withCategory.toSummary();
+      expect(summary.id, '10');
+      expect(summary.name, 'Lasagne');
+      expect(summary.thumbnail, 'https://example.com/l.jpg');
+      expect(summary.category, 'Pasta');
+
+      const withoutCategory = MealDetail(
+        id: '11',
+        name: 'Mystery',
+        category: '',
+        thumbnail: 'x',
+        instructions: 'Cook.',
+        ingredients: [],
+      );
+      expect(withoutCategory.toSummary().category, isNull);
+    });
+  });
+
+  group('FavoritesService', () {
+    test('toggles and notifies listeners', () async {
+      final service = FavoritesService.inMemory();
+      var notifications = 0;
+      service.addListener(() => notifications++);
+
+      const meal = MealSummary(id: '1', name: 'Beef Stew', thumbnail: 'b');
+      await service.toggle(meal);
+
+      expect(service.isFavorite('1'), isTrue);
+      expect(service.items, [meal]);
+      expect(notifications, 1);
+
+      await service.toggle(meal);
+      expect(service.isFavorite('1'), isFalse);
+      expect(service.items, isEmpty);
+      expect(notifications, 2);
     });
   });
 
@@ -197,9 +265,14 @@ void main() {
       description: 'Chicken dishes.',
     );
 
+    FavoritesService newFavorites() => FavoritesService.inMemory();
+
     testWidgets('CategoriesScreen shows categories and filters locally', (tester) async {
       final api = FakeMealApiService(categories: [beef, chicken]);
-      await tester.pumpWidget(MaterialApp(home: CategoriesScreen(api: api)));
+      final favorites = newFavorites();
+      await tester.pumpWidget(
+        MaterialApp(home: CategoriesScreen(api: api, favorites: favorites)),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Beef'), findsOneWidget);
@@ -212,6 +285,22 @@ void main() {
       expect(find.text('Beef'), findsNothing);
     });
 
+    testWidgets('CategoriesScreen AppBar favorite button opens FavoritesScreen',
+        (tester) async {
+      final api = FakeMealApiService(categories: [beef]);
+      final favorites = newFavorites();
+      await tester.pumpWidget(
+        MaterialApp(home: CategoriesScreen(api: api, favorites: favorites)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Favorite Recipes'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Favorite Recipes'), findsOneWidget);
+      expect(find.text('No favorite recipes yet.'), findsOneWidget);
+    });
+
     testWidgets('MealsScreen search keeps only meals of the selected category', (tester) async {
       final api = FakeMealApiService(
         categoryMeals: [
@@ -222,7 +311,12 @@ void main() {
           MealSummary(id: '2', name: 'Beef Wellington', thumbnail: 'w', category: 'Beef'),
         ],
       );
-      await tester.pumpWidget(MaterialApp(home: MealsScreen(api: api, category: 'Chicken')));
+      final favorites = newFavorites();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MealsScreen(api: api, favorites: favorites, category: 'Chicken'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Chicken Handi'), findsOneWidget);
@@ -242,7 +336,12 @@ void main() {
         categoryMeals: [const MealSummary(id: '1', name: 'Chicken Handi', thumbnail: 'h')],
         searchCompleter: (_) => completer,
       );
-      await tester.pumpWidget(MaterialApp(home: MealsScreen(api: api, category: 'Chicken')));
+      final favorites = newFavorites();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MealsScreen(api: api, favorites: favorites, category: 'Chicken'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'slow');
@@ -258,6 +357,46 @@ void main() {
 
       expect(find.text('Beef Wellington'), findsNothing);
       expect(find.text('Chicken Handi'), findsOneWidget);
+    });
+
+    testWidgets('MealsScreen toggles favorite and updates FavoritesService',
+        (tester) async {
+      const meal = MealSummary(id: '1', name: 'Chicken Handi', thumbnail: 'h');
+      final api = FakeMealApiService(categoryMeals: const [meal]);
+      final favorites = newFavorites();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MealsScreen(api: api, favorites: favorites, category: 'Chicken'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.favorite_border), findsOneWidget);
+      await tester.tap(find.byTooltip('Add to favorites'));
+      await tester.pump();
+
+      expect(favorites.isFavorite('1'), isTrue);
+      expect(find.byIcon(Icons.favorite), findsOneWidget);
+    });
+
+    testWidgets('FavoritesScreen shows saved meals and removes them when unfavorited',
+        (tester) async {
+      const meal = MealSummary(id: '1', name: 'Chicken Handi', thumbnail: 'h');
+      final api = FakeMealApiService();
+      final favorites = newFavorites();
+      await favorites.toggle(meal);
+
+      await tester.pumpWidget(
+        MaterialApp(home: FavoritesScreen(api: api, favorites: favorites)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chicken Handi'), findsOneWidget);
+      await tester.tap(find.byTooltip('Remove from favorites'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chicken Handi'), findsNothing);
+      expect(find.text('No favorite recipes yet.'), findsOneWidget);
     });
   });
 }

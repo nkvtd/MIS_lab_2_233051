@@ -1,15 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/category.dart';
+import '../services/favorites_service.dart';
 import '../services/meal_api_service.dart';
 import '../widgets/category_card.dart';
+import 'favorites_screen.dart';
 import 'meal_detail_screen.dart';
 import 'meals_screen.dart';
 
 class CategoriesScreen extends StatefulWidget {
-  const CategoriesScreen({super.key, required this.api});
+  const CategoriesScreen({
+    super.key,
+    required this.api,
+    required this.favorites,
+  });
 
   final MealApiService api;
+  final FavoritesService favorites;
 
   @override
   State<CategoriesScreen> createState() => _CategoriesScreenState();
@@ -60,7 +67,23 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => MealsScreen(api: widget.api, category: category.name),
+        builder: (_) => MealsScreen(
+          api: widget.api,
+          favorites: widget.favorites,
+          category: category.name,
+        ),
+      ),
+    );
+  }
+
+  void _openFavorites(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FavoritesScreen(
+          api: widget.api,
+          favorites: widget.favorites,
+        ),
       ),
     );
   }
@@ -69,7 +92,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => MealDetailScreen(api: widget.api, isRandom: true),
+        builder: (_) => MealDetailScreen(
+          api: widget.api,
+          favorites: widget.favorites,
+          isRandom: true,
+        ),
       ),
     );
   }
@@ -81,6 +108,21 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       appBar: AppBar(
         title: const Text('Recipe App'),
         actions: [
+          ListenableBuilder(
+            listenable: widget.favorites,
+            builder: (context, _) {
+              final count = widget.favorites.items.length;
+              return IconButton(
+                tooltip: 'Favorite Recipes',
+                onPressed: () => _openFavorites(context),
+                icon: Badge.count(
+                  count: count,
+                  isLabelVisible: count > 0,
+                  child: const Icon(Icons.favorite),
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.shuffle),
             tooltip: 'Random Recipe of the Day',

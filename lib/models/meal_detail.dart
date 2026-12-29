@@ -1,3 +1,5 @@
+import 'meal_summary.dart';
+
 typedef Ingredient = ({String name, String measure});
 
 class MealDetail {
@@ -27,6 +29,13 @@ class MealDetail {
         instructions: json['strInstructions'] as String? ?? '',
         ingredients: _extractIngredients(json),
         youtubeUrl: (json['strYoutube'] as String?)?.trim(),
+      );
+
+  MealSummary toSummary() => MealSummary(
+        id: id,
+        name: name,
+        thumbnail: thumbnail,
+        category: category.isEmpty ? null : category,
       );
 
   static List<Ingredient> _extractIngredients(Map<String, dynamic> json) {

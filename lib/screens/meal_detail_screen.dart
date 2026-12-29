@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/meal_detail.dart';
+import '../services/favorites_service.dart';
 import '../services/meal_api_service.dart';
 import '../widgets/recipe_image.dart';
 
@@ -9,11 +10,13 @@ class MealDetailScreen extends StatefulWidget {
   const MealDetailScreen({
     super.key,
     required this.api,
+    required this.favorites,
     this.mealId,
     this.isRandom = false,
   }) : assert(mealId != null || isRandom, 'Provide mealId or set isRandom.');
 
   final MealApiService api;
+  final FavoritesService favorites;
   final String? mealId;
   final bool isRandom;
 
@@ -28,20 +31,47 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Recipe')),
-      body: FutureBuilder<MealDetail>(
-        future: _meal,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const _MessageView('Failed to load recipe. Check your connection.');
-          }
-          final meal = snapshot.data;
-          if (meal == null) return const Center(child: CircularProgressIndicator());
-          return _RecipeView(meal: meal);
-        },
-      ),
+    return FutureBuilder<MealDetail>(
+      future: _meal,
+      builder: (context, snapshot) {
+        final meal = snapshot.data;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Recipe'),
+            actions: [
+              if (meal != null)
+                ListenableBuilder(
+                  listenable: widget.favorites,
+                  builder: (context, _) {
+                    final isFav = widget.favorites.isFavorite(meal.id);
+                    return IconButton(
+                      tooltip: isFav
+                          ? 'Remove from favorites'
+                          : 'Add to favorites',
+                      icon: Icon(
+                        isFav ? Icons.favorite : Icons.favorite_border,
+                        color: isFav
+                            ? Theme.of(context).colorScheme.error
+                            : null,
+                      ),
+                      onPressed: () => widget.favorites.toggle(meal.toSummary()),
+                    );
+                  },
+                ),
+            ],
+          ),
+          body: _buildBody(snapshot, meal),
+        );
+      },
     );
+  }
+
+  Widget _buildBody(AsyncSnapshot<MealDetail> snapshot, MealDetail? meal) {
+    if (snapshot.hasError) {
+      return const _MessageView('Failed to load recipe. Check your connection.');
+    }
+    if (meal == null) return const Center(child: CircularProgressIndicator());
+    return _RecipeView(meal: meal);
   }
 }
 

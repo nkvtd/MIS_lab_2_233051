@@ -3,14 +3,21 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/meal_summary.dart';
+import '../services/favorites_service.dart';
 import '../services/meal_api_service.dart';
-import '../widgets/meal_grid_card.dart';
+import '../widgets/meal_grid.dart';
 import 'meal_detail_screen.dart';
 
 class MealsScreen extends StatefulWidget {
-  const MealsScreen({super.key, required this.api, required this.category});
+  const MealsScreen({
+    super.key,
+    required this.api,
+    required this.favorites,
+    required this.category,
+  });
 
   final MealApiService api;
+  final FavoritesService favorites;
   final String category;
 
   @override
@@ -104,7 +111,11 @@ class _MealsScreenState extends State<MealsScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => MealDetailScreen(api: widget.api, mealId: meal.id),
+        builder: (_) => MealDetailScreen(
+          api: widget.api,
+          favorites: widget.favorites,
+          mealId: meal.id,
+        ),
       ),
     );
   }
@@ -151,19 +162,10 @@ class _MealsScreenState extends State<MealsScreen> {
       );
     }
     if (_visibleMeals.isEmpty) return const Center(child: Text('No meals found.'));
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 0.75,
-      ),
-      itemCount: _visibleMeals.length,
-      itemBuilder: (context, index) => MealGridCard(
-        meal: _visibleMeals[index],
-        onTap: () => _openMeal(context, _visibleMeals[index]),
-      ),
+    return MealGrid(
+      meals: _visibleMeals,
+      favorites: widget.favorites,
+      onMealTap: (meal) => _openMeal(context, meal),
     );
   }
 }
